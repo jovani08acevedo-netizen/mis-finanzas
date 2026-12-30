@@ -237,6 +237,17 @@
   .item-title, .legend-row { overflow-wrap: anywhere; }
   .bar-bg { height: 9px; }
   .form-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .month-nav { display: flex; align-items: center; gap: 5px; }
+  .month-nav button { border: 0; border-radius: 10px; padding: 7px 10px; background: #fff; color: var(--text); font-weight: 700; cursor: pointer; }
+  .month-label { min-width: 100px; text-align: center; font-size: 12px; }
+  .filters { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px; }
+  .filters select { font-size: 12px; padding: 8px; }
+  .notice { border-radius: 14px; padding: 10px 12px; margin-bottom: 12px; background: #fff5dc; color: #704b00; font-size: 12px; }
+  .notice button { border: 0; border-radius: 9px; padding: 6px 9px; background: #ffe4a3; color: inherit; font-weight: 700; cursor: pointer; }
+  .modal-backdrop { position: fixed; inset: 0; z-index: 20; display: grid; place-items: center; padding: 20px; background: rgba(15, 23, 42, .48); }
+  .modal { width: min(100%, 380px); padding: 20px; border-radius: 20px; background: #fff; box-shadow: 0 16px 48px rgba(0,0,0,.2); }
+  .modal p { color: var(--muted); font-size: 13px; line-height: 1.5; }
+  .modal[hidden] { display: none; }
   .row-top > input[type="month"] { width: auto; }
   @media (max-width: 520px) {
     .grid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; }
@@ -269,9 +280,10 @@
     <button class="tab" data-tab="ajustes">Ajustes</button>
   </nav>
   <div class="row-top">
-    <input type="month" id="mesSelector" style="max-width: 180px;">
+    <div class="month-nav"><button type="button" id="prevMonth" aria-label="Mes anterior">‹</button><button type="button" id="monthLabel" class="month-label">Mes</button><button type="button" id="nextMonth" aria-label="Mes siguiente">›</button></div>
     <div class="pill" id="storageStatus"><span class="dot" id="storageDot"></span><span id="storageText">Verificando...</span></div>
   </div>
+  <div class="notice hidden" id="backupReminder"><span id="backupReminderText"></span> <button type="button" id="reminderBackup">Respaldar</button></div>
   <section id="tab-inicio">
     <div class="card summary-card"><div class="grid-3">
       <div class="kpi-cell"><div class="kpi-label">Ingresos</div><div class="kpi-val" id="kpiIngresos">$0.00</div></div>
@@ -284,32 +296,41 @@
         <div class="form-grid">
           <div><label>Tipo</label><select id="txTipo"><option value="gasto">Gasto</option><option value="ingreso">Ingreso</option></select></div>
           <div><label>Monto ($)</label><input type="number" step="0.01" min="0.01" id="txMonto" placeholder="0.00" required></div>
-          <div><label>Categoría</label><select id="txCat"></select></div>
+          <div><label>Categoría</label><select id="txCat"></select><button class="btn secondary" id="quickAddCatBtn" type="button" style="padding:6px 9px;margin-top:6px;font-size:12px;">+ Nueva categoría</button></div>
           <div><label>Fecha</label><input type="date" id="txFecha" required></div>
         </div>
-        <div style="margin-top:10px;"><label>Nota</label><input type="text" id="txNota" placeholder="Ej. Supermercado, renta, sueldo..."></div>
+        <div style="margin-top:10px;"><label>Descripción</label><input type="text" id="txNota" placeholder="Ej. Supermercado, renta, sueldo..." required></div>
+        <div style="margin-top:10px;"><label>Método de pago</label><select id="txMetodo"><option>Efectivo</option><option>Débito</option><option>Crédito</option><option>Transferencia</option></select></div>
         <div class="btn-row"><button class="btn" type="submit">Guardar movimiento</button></div>
       </form>
     </div>
     <div class="card">
-      <div class="row-top" style="margin-bottom:8px;"><h2 style="margin:0;">Movimientos del mes</h2><input type="search" id="buscarTx" placeholder="Buscar..." style="max-width:190px;padding:7px 10px;font-size:13px;"></div>
+      <div class="row-top" style="margin-bottom:8px;"><h2 style="margin:0;">Movimientos</h2><span class="pill" id="txCount">0</span></div>
+      <input type="search" id="buscarTx" placeholder="Buscar descripción, categoría o método..." style="margin-bottom:8px;padding:8px 10px;font-size:13px;">
+      <div class="filters"><select id="filtroTipo"><option value="todos">Todos los tipos</option><option value="gasto">Solo gastos</option><option value="ingreso">Solo ingresos</option></select><select id="filtroCategoria"><option value="todas">Todas las categorías</option></select></div>
       <div class="list" id="txList"></div>
     </div>
   </section>
   <section id="tab-analisis" class="hidden">
+    <div class="card">
+      <h2>Flujo de efectivo</h2>
+      <div class="grid-3"><div><div class="kpi-label">Ingresos</div><div class="kpi-val" id="anIngresos">$0.00</div></div><div><div class="kpi-label">Gastos</div><div class="kpi-val" id="anGastos">$0.00</div></div><div><div class="kpi-label">Ahorro neto</div><div class="kpi-val" id="anAhorro">$0.00</div></div></div>
+      <div class="bar-bg" style="display:flex;"><div id="cfIncome" class="bar-fill" style="background:var(--ok);width:50%"></div><div id="cfExpense" class="bar-fill" style="background:var(--bad);width:50%"></div></div>
+      <div class="item-sub" id="savingsRate" style="text-align:center;margin-top:8px;">Tasa de ahorro: 0%</div>
+    </div>
     <div class="card"><h2>Distribución de gastos</h2><div class="donut-wrap"><svg id="donutSvg" width="150" height="150" viewBox="0 0 150 150"></svg><div class="legend" id="donutLegend"></div></div></div>
     <div class="card"><h2>Límites mensuales por categoría</h2><div class="list" id="limitsList"></div></div>
   </section>
   <section id="tab-metas" class="hidden">
     <div class="card">
-      <h2>Nueva meta de ahorro</h2>
-      <div class="form-grid"><div><label>Nombre</label><input type="text" id="metaNombre" placeholder="Fondo de emergencia"></div><div><label>Objetivo ($)</label><input type="number" step="0.01" id="metaObj" placeholder="1000"></div></div>
+      <h2>Metas de ahorro</h2>
+      <div class="form-grid"><div><label>Nombre</label><input type="text" id="metaNombre" placeholder="Fondo de emergencia"></div><div><label>Objetivo ($)</label><input type="number" min="0.01" step="0.01" id="metaObj" placeholder="1000"></div><div><label>Ahorro inicial ($)</label><input type="number" min="0" step="0.01" id="metaInicial" placeholder="0"></div></div>
       <div class="btn-row"><button class="btn secondary" id="addMetaBtn" type="button">Agregar meta</button></div>
       <div class="list" id="metasList" style="margin-top:12px;"></div>
     </div>
     <div class="card">
       <h2>Gastos fijos / suscripciones</h2>
-      <div class="form-grid"><div><label>Concepto</label><input type="text" id="fijoNombre" placeholder="Internet / Renta"></div><div><label>Monto ($)</label><input type="number" step="0.01" id="fijoMonto" placeholder="60"></div></div>
+      <div class="form-grid"><div><label>Concepto</label><input type="text" id="fijoNombre" placeholder="Internet / Renta"></div><div><label>Monto ($)</label><input type="number" min="0.01" step="0.01" id="fijoMonto" placeholder="60"></div><div><label>Día de pago</label><input type="number" min="1" max="31" id="fijoDia" placeholder="1"></div><div><label>Categoría</label><select id="fijoCat"></select></div></div>
       <div class="btn-row"><button class="btn secondary" id="addFijoBtn" type="button">Agregar fijo</button></div>
       <div class="list" id="fijosList" style="margin-top:12px;"></div>
     </div>
@@ -317,7 +338,8 @@
   <section id="tab-ajustes" class="hidden">
     <div class="card">
       <h2>Respaldo completo (sin nube)</h2>
-      <p class="item-sub" style="margin:0 0 10px;">Descarga JSON + CSV y copia un resumen al portapapeles en un toque.</p>
+      <p class="item-sub" style="margin:0 0 4px;">Descarga JSON + CSV y copia un resumen al portapapeles en un toque.</p>
+      <p class="item-sub" id="lastBackupLabel" style="margin:0 0 10px;">Último respaldo: Nunca</p>
       <div class="btn-row"><button class="btn ok" id="backupBtn" type="button">Hacer respaldo completo</button><label class="btn secondary" style="margin:0;cursor:pointer;">Restaurar JSON<input type="file" id="restoreInput" accept="application/json,.json" class="hidden"></label></div>
     </div>
     <div class="card">
@@ -331,218 +353,11 @@
       <div class="btn-row"><button class="btn" id="addCatBtn" type="button">Agregar categoría</button></div>
       <div class="list" id="catsList" style="margin-top:12px;"></div>
     </div>
+    <div class="card"><h2>Zona de peligro</h2><p class="item-sub">Borra movimientos, metas y gastos fijos. Tus categorías se conservarán.</p><div class="btn-row"><button class="btn danger" id="clearAllBtn" type="button">Borrar todos los datos</button></div></div>
   </section>
 </div>
 <div class="toast" id="toast"></div>
-<script>
-const LS_KEY = 'presupuesto_usd_v1';
-const DB_NAME = 'presupuesto_usd_db';
-const STORE_NAME = 'state';
-const DEFAULT_CATS = [
-  { id: 'vivienda', nombre: 'Vivienda', emoji: '🏠', color: '#007aff', tipo: 'gasto', limite: 1200 },
-  { id: 'comida', nombre: 'Supermercado', emoji: '🛒', color: '#34c759', tipo: 'gasto', limite: 500 },
-  { id: 'restaurantes', nombre: 'Restaurantes', emoji: '🍽️', color: '#ff9f0a', tipo: 'gasto', limite: 200 },
-  { id: 'transporte', nombre: 'Transporte', emoji: '🚗', color: '#5856d6', tipo: 'gasto', limite: 250 },
-  { id: 'servicios', nombre: 'Servicios', emoji: '💡', color: '#ffcc00', tipo: 'gasto', limite: 180 },
-  { id: 'salud', nombre: 'Salud', emoji: '🩺', color: '#ff3b30', tipo: 'gasto', limite: 150 },
-  { id: 'ocio', nombre: 'Ocio', emoji: '🎬', color: '#af52de', tipo: 'gasto', limite: 120 },
-  { id: 'compras', nombre: 'Compras', emoji: '🛍️', color: '#ff2d55', tipo: 'gasto', limite: 150 },
-  { id: 'sueldo', nombre: 'Sueldo', emoji: '💼', color: '#34c759', tipo: 'ingreso', limite: 0 },
-  { id: 'freelance', nombre: 'Extra', emoji: '⚡', color: '#007aff', tipo: 'ingreso', limite: 0 }
-];
-const hoy = new Date();
-const mesActual = `${hoy.getFullYear()}-${String(hoy.getMonth()+1).padStart(2,'0')}`;
-const fechaHoy = `${mesActual}-${String(hoy.getDate()).padStart(2,'0')}`;
-let state = { mes: mesActual, categorias: DEFAULT_CATS, movimientos: [], metas: [], fijos: [] };
-const $ = (id) => document.getElementById(id);
-const fmtUSD = (n) => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(Number(n) || 0);
-function toast(msg) {
-  const el = $('toast');
-  el.textContent = msg;
-  el.classList.add('show');
-  clearTimeout(toast._t);
-  toast._t = setTimeout(() => el.classList.remove('show'), 2400);
-}
-function openDB() {
-  return new Promise((resolve, reject) => {
-    const req = indexedDB.open(DB_NAME, 1);
-    req.onupgradeneeded = () => req.result.createObjectStore(STORE_NAME);
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error);
-  });
-}
-async function saveAll() {
-  const raw = JSON.stringify(state);
-  try { localStorage.setItem(LS_KEY, raw); } catch (_) {}
-  try {
-    const db = await openDB();
-    const tx = db.transaction(STORE_NAME, 'readwrite');
-    tx.objectStore(STORE_NAME).put(state, 'main');
-  } catch (_) {}
-}
-async function loadAll() {
-  let loaded = null;
-  try {
-    const raw = localStorage.getItem(LS_KEY);
-    if (raw) loaded = JSON.parse(raw);
-  } catch (_) {}
-  try {
-    const db = await openDB();
-    const req = db.transaction(STORE_NAME, 'readonly').objectStore(STORE_NAME).get('main');
-    const idbData = await new Promise((res) => { req.onsuccess = () => res(req.result); req.onerror = () => res(null); });
-    if (idbData && (!loaded || (idbData.movimientos?.length || 0) >= (loaded.movimientos?.length || 0))) loaded = idbData;
-  } catch (_) {}
-  if (loaded && Array.isArray(loaded.categorias)) state = { ...state, ...loaded, mes: loaded.mes || mesActual };
-  if (navigator.storage && navigator.storage.persist) {
-    const persisted = await navigator.storage.persist().catch(() => false);
-    $('storageDot').className = persisted ? 'dot' : 'dot warn';
-    $('storageText').textContent = persisted ? 'Guardado en este dispositivo' : 'Guardado local · temporal';
-  } else {
-    $('storageText').textContent = 'Guardado en este dispositivo';
-  }
-}
-function getCat(id) {
-  return state.categorias.find(c => c.id === id) || { nombre: 'Otro', emoji: '💳', color: '#8e8e93', limite: 0 };
-}
-function render() {
-  $('mesSelector').value = state.mes;
-  const tipoActual = $('txTipo').value;
-  const catsTipo = state.categorias.filter(c => c.tipo === tipoActual);
-  $('txCat').innerHTML = catsTipo.map(c => `<option value="${c.id}">${c.emoji} ${c.nombre}</option>`).join('');
-  const movMes = state.movimientos.filter(m => (m.fecha || '').startsWith(state.mes));
-  const q = ($('buscarTx').value || '').trim().toLowerCase();
-  const filtrados = movMes.filter(m => {
-    const cat = getCat(m.catId);
-    return !q || (m.nota || '').toLowerCase().includes(q) || cat.nombre.toLowerCase().includes(q);
-  });
-  const ingresos = movMes.filter(m => m.tipo === 'ingreso').reduce((a,b) => a + b.monto, 0);
-  const gastos = movMes.filter(m => m.tipo === 'gasto').reduce((a,b) => a + b.monto, 0);
-  $('kpiIngresos').textContent = fmtUSD(ingresos);
-  $('kpiGastos').textContent = fmtUSD(gastos);
-  $('kpiBalance').textContent = fmtUSD(ingresos - gastos);
-  $('txList').innerHTML = filtrados.length ? filtrados.map(m => {
-    const cat = getCat(m.catId);
-    const sign = m.tipo === 'ingreso' ? '+' : '-';
-    const col = m.tipo === 'ingreso' ? 'var(--ok)' : 'var(--text)';
-    return `<div class="item"><div class="item-left"><div class="badge" style="background:${cat.color}22;">${cat.emoji}</div><div><div class="item-title">${m.nota || cat.nombre}</div><div class="item-sub">${cat.nombre} · ${m.fecha}</div></div></div><div style="display:flex;align-items:center;gap:8px;"><strong style="color:${col};">${sign}${fmtUSD(m.monto)}</strong><button class="btn danger" style="padding:6px 9px;font-size:12px;" onclick="delTx('${m.id}')">✕</button></div></div>`;
-  }).join('') : '<div class="item-sub">Sin movimientos en este mes.</div>';
-  const gastosCats = state.categorias.filter(c => c.tipo === 'gasto').map(c => {
-    const total = movMes.filter(m => m.tipo === 'gasto' && m.catId === c.id).reduce((a,b) => a + b.monto, 0);
-    return { ...c, total };
-  }).filter(c => c.total > 0);
-  const totalG = gastosCats.reduce((a,b) => a + b.total, 0);
-  let offset = 0;
-  const r = 54, circ = 2 * Math.PI * r;
-  $('donutSvg').innerHTML = totalG ? gastosCats.map(c => {
-    const frac = c.total / totalG;
-    const len = frac * circ;
-    const circle = `<circle cx="75" cy="75" r="${r}" fill="none" stroke="${c.color}" stroke-width="20" stroke-dasharray="${len} ${circ}" stroke-dashoffset="${-offset}" transform="rotate(-90 75 75)"/>`;
-    offset += len;
-    return circle;
-  }).join('') : `<circle cx="75" cy="75" r="${r}" fill="none" stroke="#e5e5ea" stroke-width="20"/>`;
-  $('donutLegend').innerHTML = gastosCats.length ? gastosCats.map(c => `<div class="legend-row"><span><span class="swatch" style="background:${c.color}"></span>${c.emoji} ${c.nombre}</span><strong>${fmtUSD(c.total)}</strong></div>`).join('') : '<div class="item-sub">Aún no hay gastos este mes.</div>';
-  $('limitsList').innerHTML = state.categorias.filter(c => c.tipo === 'gasto' && c.limite > 0).map(c => {
-    const gastado = movMes.filter(m => m.tipo === 'gasto' && m.catId === c.id).reduce((a,b) => a + b.monto, 0);
-    const pct = Math.min(100, (gastado / c.limite) * 100);
-    const color = pct >= 100 ? 'var(--bad)' : pct >= 80 ? 'var(--warn)' : 'var(--ok)';
-    return `<div class="item" style="display:block;"><div style="display:flex;justify-content:space-between;font-size:13px;"><span>${c.emoji} ${c.nombre}</span><strong>${fmtUSD(gastado)} / ${fmtUSD(c.limite)}</strong></div><div class="bar-bg"><div class="bar-fill" style="width:${pct}%;background:${color};"></div></div></div>`;
-  }).join('') || '<div class="item-sub">Define límites en Ajustes.</div>';
-  $('metasList').innerHTML = state.metas.map(m => {
-    const pct = Math.min(100, ((m.actual || 0) / (m.objetivo || 1)) * 100);
-    return `<div class="item" style="display:block;"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;"><div><div class="item-title">${m.nombre}</div><div class="item-sub">${fmtUSD(m.actual || 0)} de ${fmtUSD(m.objetivo)}</div></div><button class="btn secondary" style="padding:7px 10px;font-size:12px;" onclick="abonarMeta('${m.id}')">+$50</button></div><div class="bar-bg"><div class="bar-fill" style="width:${pct}%;background:var(--accent);"></div></div></div>`;
-  }).join('') || '<div class="item-sub">Sin metas todavía.</div>';
-  $('fijosList').innerHTML = state.fijos.map(f => `<div class="item"><div><div class="item-title">${f.nombre}</div><div class="item-sub">${fmtUSD(f.monto)}</div></div><button class="btn ok" style="padding:7px 10px;font-size:12px;" onclick="registrarFijo('${f.id}')">Registrar hoy</button></div>`).join('') || '<div class="item-sub">Sin gastos fijos.</div>';
-  $('catsList').innerHTML = state.categorias.map(c => `<div class="item"><div class="item-left"><div class="badge" style="background:${c.color}22;">${c.emoji}</div><div><div class="item-title">${c.nombre}</div><div class="item-sub">${c.tipo}${c.limite ? ' · Límite ' + fmtUSD(c.limite) : ''}</div></div></div><button class="btn danger" style="padding:6px 9px;font-size:12px;" onclick="delCat('${c.id}')">✕</button></div>`).join('');
-}
-window.delTx = async (id) => { state.movimientos = state.movimientos.filter(m => m.id !== id); await saveAll(); render(); toast('Eliminado'); };
-window.abonarMeta = async (id) => { const m = state.metas.find(x => x.id === id); if (m) { m.actual = (m.actual || 0) + 50; await saveAll(); render(); toast('Abonados $50'); } };
-window.registrarFijo = async (id) => {
-  const f = state.fijos.find(x => x.id === id);
-  if (!f) return;
-  state.movimientos.unshift({ id: crypto.randomUUID(), tipo: 'gasto', monto: f.monto, catId: 'servicios', fecha: fechaHoy, nota: f.nombre });
-  await saveAll(); render(); toast('Fijo registrado');
-};
-window.delCat = async (id) => { state.categorias = state.categorias.filter(c => c.id !== id); await saveAll(); render(); toast('Categoría eliminada'); };
-document.querySelectorAll('.tab').forEach(btn => {
-  btn.addEventListener('click', () => {
-    document.querySelectorAll('.tab').forEach(b => b.classList.remove('active'));
-    btn.classList.add('active');
-    const t = btn.dataset.tab;
-    ['inicio','analisis','metas','ajustes'].forEach(sec => $('tab-'+sec).classList.toggle('hidden', sec !== t));
-  });
-});
-$('txTipo').addEventListener('change', render);
-$('mesSelector').addEventListener('change', async (e) => { state.mes = e.target.value || mesActual; await saveAll(); render(); });
-$('buscarTx').addEventListener('input', render);
-$('txForm').addEventListener('submit', async (e) => {
-  e.preventDefault();
-  const monto = parseFloat($('txMonto').value);
-  if (!monto || monto <= 0) return;
-  state.movimientos.unshift({ id: crypto.randomUUID(), tipo: $('txTipo').value, monto, catId: $('txCat').value, fecha: $('txFecha').value || fechaHoy, nota: $('txNota').value.trim() });
-  $('txMonto').value = ''; $('txNota').value = '';
-  await saveAll(); render(); toast('Guardado');
-});
-$('addMetaBtn').addEventListener('click', async () => {
-  const nombre = $('metaNombre').value.trim();
-  const objetivo = parseFloat($('metaObj').value);
-  if (!nombre || !objetivo) return;
-  state.metas.push({ id: crypto.randomUUID(), nombre, objetivo, actual: 0 });
-  $('metaNombre').value = ''; $('metaObj').value = '';
-  await saveAll(); render(); toast('Meta agregada');
-});
-$('addFijoBtn').addEventListener('click', async () => {
-  const nombre = $('fijoNombre').value.trim();
-  const monto = parseFloat($('fijoMonto').value);
-  if (!nombre || !monto) return;
-  state.fijos.push({ id: crypto.randomUUID(), nombre, monto });
-  $('fijoNombre').value = ''; $('fijoMonto').value = '';
-  await saveAll(); render(); toast('Fijo agregado');
-});
-$('addCatBtn').addEventListener('click', async () => {
-  const nombre = $('catNombre').value.trim();
-  if (!nombre) return;
-  const palette = ['#007aff','#34c759','#ff9f0a','#af52de','#ff2d55','#5ac8fa'];
-  state.categorias.push({ id: 'cat_' + Date.now(), nombre, emoji: $('catEmoji').value.trim() || '🏷️', color: palette[state.categorias.length % palette.length], tipo: $('catTipo').value, limite: parseFloat($('catLimite').value) || 0 });
-  $('catNombre').value = ''; $('catLimite').value = '';
-  await saveAll(); render(); toast('Categoría creada');
-});
-function downloadFile(filename, content, mime) {
-  const blob = new Blob([content], { type: mime });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url; a.download = filename; a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
-$('backupBtn').addEventListener('click', async () => {
-  const stamp = new Date().toISOString().slice(0,10);
-  downloadFile(`presupuesto-${stamp}.json`, JSON.stringify(state, null, 2), 'application/json');
-  const csvRows = ['fecha,tipo,categoria,monto,nota'];
-  state.movimientos.forEach(m => {
-    const cat = getCat(m.catId).nombre;
-    csvRows.push(`${m.fecha},${m.tipo},"${cat}",${m.monto},"${(m.nota||'').replace(/"/g,'""')}"`);
-  });
-  downloadFile(`presupuesto-${stamp}.csv`, csvRows.join('\n'), 'text/csv');
-  const resumen = `Presupuesto ${state.mes} | Movimientos: ${state.movimientos.length}`;
-  try { await navigator.clipboard.writeText(resumen); } catch (_) {}
-  toast('Respaldo JSON + CSV listo');
-});
-$('restoreInput').addEventListener('change', async (e) => {
-  const file = e.target.files?.[0];
-  if (!file) return;
-  try {
-    const parsed = JSON.parse(await file.text());
-    if (Array.isArray(parsed.categorias) && Array.isArray(parsed.movimientos)) {
-      state = { ...state, ...parsed };
-      await saveAll(); render(); toast('Respaldo restaurado');
-    }
-  } catch (_) { toast('Archivo JSON inválido'); }
-  e.target.value = '';
-});
-(async function init() {
-  $('txFecha').value = fechaHoy;
-  await loadAll();
-  render();
-})();
-</script>
+<div class="modal-backdrop" id="restoreModal" hidden><div class="modal" role="dialog" aria-modal="true" aria-labelledby="restoreTitle"><h2 id="restoreTitle">Restaurar respaldo</h2><p id="restoreDetails"></p><div class="btn-row"><button class="btn" type="button" id="mergeRestore">Fusionar con los actuales</button><button class="btn secondary" type="button" id="replaceRestore">Reemplazar todo</button><button class="btn danger" type="button" id="cancelRestore">Cancelar</button></div></div></div>
+<script src="app.js"></script>
 </body>
 </html>
